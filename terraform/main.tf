@@ -35,11 +35,8 @@ resource "proxmox_virtual_environment_vm" "k3s" {
 
   on_boot = true
 
-  # When a node boots, start its control plane VM before its worker.
-  startup {
-    order    = each.value.role == "control-plane" ? 1 : 2
-    up_delay = 30
-  }
+  # No startup order: Proxmox only lets users with Sys.Modify on / set one, and
+  # that is far more access than Terraform needs. k3s copes with any boot order.
 
   operating_system {
     type = "l26"
