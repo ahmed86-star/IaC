@@ -1,0 +1,19 @@
+# Free addresses outside the router's DHCP range, so nothing else gets them.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: apps
+  namespace: metallb-system
+spec:
+  addresses:
+    - 192.168.0.40-192.168.0.49
+---
+# Layer 2: one worker answers for each address, and another takes over if it fails.
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: apps
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - apps

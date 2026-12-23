@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: longhorn-system
+  annotations:
+    # Deleting this namespace would delete every volume. Flux must never do that,
+    # even if this file disappears from git.
+    kustomize.toolkit.fluxcd.io/prune: disabled

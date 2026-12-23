@@ -1,0 +1,46 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: longhorn
+  namespace: longhorn-system
+spec:
+  interval: 12h
+  url: https://charts.longhorn.io
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: longhorn
+  namespace: longhorn-system
+spec:
+  interval: 1h
+  # The first install downloads several large images on every worker.
+  timeout: 15m
+  chart:
+    spec:
+      chart: longhorn
+      version: 1.13.1 # Upgrade one minor version at a time. https://github.com/longhorn/longhorn/releases
+      sourceRef:
+        kind: HelmRepository
+        name: longhorn
+  # Retry instead of uninstalling or rolling back. Longhorn does not support downgrades.
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+  values:
+    persistence:
+      # Apps that ask for storage without naming a type get Longhorn, with two copies.
+      defaultClass: true
+      defaultClassReplicaCount: 2
+    defaultSettings:
+      # The same two copies for volumes made in the Longhorn web page.
+      defaultReplicaCount: '{"v1":"2","v2":"2"}'
+      # Longhorn has these disks to itself, so it needs to keep less space free.
+      storageMinimalAvailablePercentage: 10
+    defaultBackupStore:
+      backupTarget: nfs://192.168.0.224:/volume1/longhorn-backups
+    longhornUI:
+      replicas: 1

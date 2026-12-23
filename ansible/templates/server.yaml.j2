@@ -22,7 +22,8 @@ node-taint:
 # Encrypt Kubernetes Secrets on disk and in etcd snapshots.
 secrets-encryption: true
 
-# Flux will install our own ingress and load balancer (.40 to .49) later.
+# Flux installs our own versions of these: Traefik, MetalLB (.40 to .49) and Longhorn.
 disable:
   - traefik
   - servicelb
+  - local-storage

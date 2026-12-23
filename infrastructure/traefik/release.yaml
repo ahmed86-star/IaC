@@ -1,0 +1,50 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: traefik
+  namespace: traefik
+spec:
+  type: oci
+  interval: 12h
+  url: oci://ghcr.io/traefik/helm
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: traefik
+  namespace: traefik
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: traefik
+      version: 43.3.1 # Traefik v3.8.2. https://github.com/traefik/traefik-helm-chart/releases
+      sourceRef:
+        kind: HelmRepository
+        name: traefik
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    # Helm skips a chart's CRDs on upgrades unless told otherwise.
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
+  values:
+    # Two copies on different workers, so losing one doesn't take every app offline.
+    deployment:
+      replicas: 2
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: traefik
+    service:
+      annotations:
+        # Always the same address, so DNS names can point at it.
+        metallb.io/loadBalancerIPs: 192.168.0.40

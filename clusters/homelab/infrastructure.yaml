@@ -1,0 +1,93 @@
+# What Flux installs, and in which order. Each entry is one folder in this repository.
+# dependsOn makes an entry wait until the ones it names are healthy.
+---
+# Load balancer: gives services an address on the home network.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: metallb
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  path: ./infrastructure/metallb
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+# The addresses it may use. Separate, because MetalLB has to be running to accept them.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: metallb-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: metallb
+  interval: 1h
+  retryInterval: 2m
+  timeout: 5m
+  path: ./infrastructure/metallb-config
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+# Web entrance. It is only healthy once MetalLB has given it an address.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: traefik
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: metallb-config
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  path: ./infrastructure/traefik
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+# Storage that keeps copies on two workers.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: longhorn
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 2m
+  timeout: 20m
+  path: ./infrastructure/longhorn
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+# The daily backup schedule.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: longhorn-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: longhorn
+  interval: 1h
+  retryInterval: 2m
+  timeout: 5m
+  path: ./infrastructure/longhorn-config
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system

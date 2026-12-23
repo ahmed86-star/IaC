@@ -10,6 +10,16 @@
         update_cache: true
         cache_valid_time: 3600
 
+- name: Prepare the workers for Longhorn
+  hosts: agents
+  become: true
+  any_errors_fatal: true
+  vars:
+    longhorn_disks: "{{ disks.stdout_lines | map('split') | selectattr(1, 'defined') | selectattr(1, 'eq', 'longhorn') | map('first') | list }}"
+  tasks:
+    - name: Set up packages and the data disk
+      ansible.builtin.import_tasks: tasks/longhorn.yml
+
 - name: Find out whether the cluster already exists
   hosts: servers
   become: true
