@@ -1,0 +1,19 @@
+# The VMs from ../terraform/variables.tf. Change an IP there and here together.
+k3s:
+  children:
+    servers:
+      hosts:
+        k3s-cp-1:
+          ansible_host: 192.168.0.21
+        k3s-cp-2:
+          ansible_host: 192.168.0.22
+        k3s-cp-3:
+          ansible_host: 192.168.0.23
+    agents:
+      hosts:
+        k3s-worker-1:
+          ansible_host: 192.168.0.24
+        k3s-worker-2:
+          ansible_host: 192.168.0.25
+        k3s-worker-3:
+          ansible_host: 192.168.0.26

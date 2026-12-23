@@ -1,0 +1,11 @@
+ansible_user: ubuntu
+
+# Pinned, so every VM gets the same version and nothing upgrades by surprise.
+k3s_version: v1.37.4+k3s1 # https://github.com/k3s-io/k3s/releases
+kube_vip_version: v1.3.3 # https://github.com/kube-vip/kube-vip/releases
+
+# The shared cluster address. kube-vip moves it to a healthy control plane.
+api_vip: 192.168.0.20
+
+# Where the login file for kubectl is saved on your computer.
+kubeconfig_path: ~/.kube/homelab.yaml

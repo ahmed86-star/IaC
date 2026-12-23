@@ -1,0 +1,28 @@
+# Managed by Ansible.
+{% if inventory_hostname == first_server %}
+# Start a new etcd cluster. k3s ignores this once it has data.
+cluster-init: true
+{% else %}
+# Where to join. k3s ignores this once it is a member.
+server: https://{{ api_vip }}:6443
+token-file: /etc/rancher/k3s/join-token
+{% endif %}
+
+# Set explicitly, so k3s never picks up the shared address as its own.
+node-ip: {{ ansible_host }}
+
+# Make the API certificate valid for the shared address.
+tls-san:
+  - {{ api_vip }}
+
+# Keep apps off the control plane. These VMs are small and etcd needs them quiet.
+node-taint:
+  - node-role.kubernetes.io/control-plane:NoSchedule
+
+# Encrypt Kubernetes Secrets on disk and in etcd snapshots.
+secrets-encryption: true
+
+# Flux will install our own ingress and load balancer (.40 to .49) later.
+disable:
+  - traefik
+  - servicelb

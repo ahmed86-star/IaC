@@ -1,0 +1,98 @@
+- name: Prepare every VM
+  hosts: k3s
+  become: true
+  tasks:
+    # Proxmox uses the agent for clean shutdowns. It starts by itself once
+    # qemu_agent_enabled is true in Terraform and the VM has been power cycled.
+    - name: Install the Proxmox guest agent
+      ansible.builtin.apt:
+        name: qemu-guest-agent
+        update_cache: true
+        cache_valid_time: 3600
+
+- name: Find out whether the cluster already exists
+  hosts: servers
+  become: true
+  # Continuing without one of the servers could miss its data and start a second cluster.
+  any_errors_fatal: true
+  tasks:
+    - name: Look for cluster data
+      ansible.builtin.stat:
+        path: /var/lib/rancher/k3s/server/db/etcd/member
+      register: etcd_data
+
+    # A server that already has data, or the first one on a clean install. The
+    # others join it, so a rebuilt k3s-cp-1 rejoins instead of starting over.
+    - name: Choose the server that the others join
+      ansible.builtin.set_fact:
+        first_server: >-
+          {{ (ansible_play_hosts | select('in', existing) | list + ansible_play_hosts) | first }}
+      vars:
+        existing: >-
+          {{ ansible_play_hosts | map('extract', hostvars) | selectattr('etcd_data.stat.exists')
+             | map(attribute='inventory_hostname') | list }}
+
+- name: Install the control plane, one server at a time
+  hosts: servers
+  become: true
+  serial: 1
+  # Stop at the first failure: etcd survives losing one server, not two.
+  any_errors_fatal: true
+  vars:
+    k3s_role: server
+    k3s_service: k3s
+  tasks:
+    - name: Install k3s
+      ansible.builtin.import_tasks: tasks/k3s.yml
+
+- name: Install the workers, one at a time
+  hosts: agents
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    k3s_role: agent
+    k3s_service: k3s-agent
+    first_server: "{{ hostvars[groups['servers'][0]].first_server }}"
+  tasks:
+    - name: Install k3s
+      ansible.builtin.import_tasks: tasks/k3s.yml
+
+- name: Save the kubectl login on your computer
+  hosts: servers[0]
+  tasks:
+    - name: Read the admin login
+      ansible.builtin.slurp:
+        src: /etc/rancher/k3s/k3s.yaml
+      register: kubeconfig
+      become: true
+      no_log: true
+
+    - name: Create the folder for it
+      ansible.builtin.file:
+        path: "{{ kubeconfig_path | dirname }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+
+    # The original points at 127.0.0.1 and calls everything "default".
+    - name: Save it with the shared address
+      ansible.builtin.copy:
+        dest: "{{ kubeconfig_path }}"
+        content: >-
+          {{ kubeconfig.content | b64decode
+             | replace('127.0.0.1', api_vip)
+             | regex_replace('(?m)(: )default$', '\1homelab') }}
+        mode: "0600"
+      delegate_to: localhost
+      no_log: true
+
+    - name: List the nodes
+      ansible.builtin.command: k3s kubectl get nodes -o wide
+      become: true
+      register: nodes
+      changed_when: false
+
+    - name: Show the nodes
+      ansible.builtin.debug:
+        var: nodes.stdout_lines
