@@ -1,0 +1,6 @@
+# Copy this file to terraform.tfvars, which git ignores, and fill it in.
+
+# The output of: cat ~/.ssh/id_ed25519.pub
+ssh_public_keys = ["ssh-ed25519 AAAA... you@your-mac"]
+
+# To change IPs, sizes or nodes, edit the defaults of "vms" in variables.tf.

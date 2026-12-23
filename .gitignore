@@ -1,0 +1,14 @@
+# Terraform state describes the live infrastructure and can contain secrets.
+*.tfstate
+*.tfstate.*
+
+# Provider downloads and saved plans.
+.terraform/
+*.tfplan
+crash*.log
+
+# Real values stay on your machine. Only the example is committed.
+*.tfvars
+!*.tfvars.example
+
+.DS_Store
