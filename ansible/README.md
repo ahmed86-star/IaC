@@ -20,7 +20,9 @@ Terraform creates machines. Ansible logs in to them over SSH and sets them up. I
 
 **Why keep apps off the control plane?** etcd needs quick answers from its disk and CPU, and these VMs only have 4 GB of memory. A "taint" tells Kubernetes not to put apps there. A few cluster services, such as DNS, are allowed anyway.
 
-**Why turn off Traefik and ServiceLB?** k3s includes a web entrance (Traefik) and a simple load balancer. Flux will install ours later, using 192.168.0.40 to .49, and two of each would fight. Until then, use `kubectl port-forward` to open an app.
+**Why turn off Traefik, ServiceLB and local storage?** k3s includes a web entrance (Traefik), a simple load balancer and basic storage. Flux installs our own versions, described in [../clusters/](../clusters/), and two of each would fight. Until Flux is installed, use `kubectl port-forward` to open an app.
+
+**Why does it format a disk?** Each worker has an empty 150 GB disk for Longhorn, separate from the disk Ubuntu runs on, so app data can't fill up the VM. The playbook finds it by the serial `longhorn` that Terraform gave it, and mounts it at `/var/lib/longhorn`. It only formats an empty disk. If it finds another kind of filesystem there, it stops.
 
 **Why one VM at a time?** If a setting is wrong, it breaks one VM and Ansible stops, while the other two control planes keep the cluster running.
 

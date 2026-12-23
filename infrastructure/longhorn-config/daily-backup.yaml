@@ -1,0 +1,15 @@
+# Volumes without a schedule of their own are in the "default" group, so this covers
+# every new volume. It copies them to the NAS and keeps the last seven backups.
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: daily-backup
+  namespace: longhorn-system
+spec:
+  task: backup
+  cron: "0 8 * * *" # 08:00 UTC, which is night in the US
+  retentionPolicy: count-based
+  retain: 7
+  concurrency: 1
+  groups:
+    - default

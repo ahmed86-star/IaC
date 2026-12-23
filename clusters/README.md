@@ -1,0 +1,161 @@
+# Run the cluster from git with Flux
+
+[Flux](https://fluxcd.io/) runs inside the cluster and reads this repository. When the `main` branch changes, Flux changes the cluster to match. It is the third step, after [../terraform/](../terraform/) made the VMs and [../ansible/](../ansible/) installed k3s on them.
+
+**Once Flux is installed, merging to `main` changes the live cluster.** Before that, these files do nothing.
+
+## What you get
+
+| Part | Job | Version |
+|---|---|---|
+| [Flux](https://fluxcd.io/) | Installs everything below from this repository | v2.10.2 |
+| [MetalLB](https://metallb.io/) | Load balancer: gives services an address from 192.168.0.40 to .49 | 0.16.2 |
+| [Traefik](https://doc.traefik.io/traefik/) | Web entrance at 192.168.0.40: sends each request to the right app | v3.8.2 (chart 43.3.1) |
+| [Longhorn](https://longhorn.io/) | Storage: keeps two copies of app data on different workers | 1.13.1 |
+| whoami | A tiny test page, to prove that it all works | v1.12.0 |
+
+## Why it is built this way
+
+**Why Flux?** If you type `kubectl` commands by hand, only the cluster knows what you did. If you lose the cluster, you lose that too. With Flux, git holds the full description, so a new cluster can install the same apps again. It also undoes manual changes to what it manages, so git stays true. It does not store the data inside your apps. That is what Longhorn's backups are for.
+
+**Why a load balancer?** Apps run at addresses that only exist inside the cluster. A Kubernetes service of type `LoadBalancer` asks for an address on your home network, but something has to provide it. In the cloud the provider does. At home MetalLB does: one worker answers for the address, and another takes over if that worker fails.
+
+**Why Traefik too?** Without it, every app would use up one of the ten addresses. Traefik takes one address and looks at the name or path in each request to pick the app. A rule for that is called an Ingress.
+
+**Why Longhorn?** The storage that comes with k3s keeps data on one VM. If that VM dies, so does the app's data. Longhorn writes everything to two workers at once, so an app can restart on another one and find its data.
+
+**Why two copies and backups?** Copies protect you from a broken machine. They don't protect you from deleting the wrong thing, because both copies delete it. Backups on the NAS do.
+
+**Why is Flux not given a GitHub token?** The repository is public, so Flux can read it without one. That is one less secret in the cluster. See [If you make the repository private](#if-you-make-the-repository-private).
+
+## How the files fit together
+
+```
+clusters/homelab/
+  flux-system/         Flux itself, and which repository it follows
+  infrastructure.yaml  the order to install the parts below
+  apps.yaml            your apps, after Traefik and Longhorn
+infrastructure/        one folder for each part
+apps/                  one folder for each app
+```
+
+The order matters. MetalLB must run before it accepts its address list, and Traefik only counts as healthy once it has an address. In the files, `dependsOn` says what waits for what.
+
+A `HelmRelease` file is a request to install a Helm chart, which is a ready-made package of Kubernetes files. It pins the version and holds only the settings that differ from the defaults.
+
+## Install
+
+Do these in order. Each one is safe to repeat.
+
+### 1. Let the workers use the NAS
+
+On the NAS at 192.168.0.224, edit the NFS permissions of the `longhorn-backups` folder and allow read and write for 192.168.0.24, 192.168.0.25 and 192.168.0.26. NFS version 4 must be on.
+
+Also reserve 192.168.0.224 for the NAS in your router. It is inside the range that the router hands out, so another device could get it.
+
+Longhorn works without this step, but it can't make backups.
+
+### 2. Get the VMs ready
+
+First check that nothing uses the storage that came with k3s, because this step removes it. The answer should be `No resources found`:
+
+```bash
+kubectl get pvc -A
+```
+
+Then run the playbook. It installs Longhorn's packages, and formats and mounts the empty 150 GB disk on each worker. It also restarts k3s on the control planes, one at a time:
+
+```bash
+cd ~/IaC && git pull
+cd ansible && ansible-playbook site.yml
+```
+
+### 3. Install Flux
+
+```bash
+brew install fluxcd/tap/flux
+cd ~/IaC
+flux check --pre
+
+kubectl apply --server-side -f clusters/homelab/flux-system/gotk-components.yaml
+kubectl -n flux-system wait --for=condition=Available deployment --all --timeout=5m
+kubectl apply --server-side -f clusters/homelab/flux-system/gotk-sync.yaml
+```
+
+The first `apply` installs Flux and the last one points it at this repository. From here Flux does the rest, and also looks after itself.
+
+### 4. Watch it work
+
+```bash
+flux get kustomizations --watch
+```
+
+Everything should say `True` under `READY` after 10 to 15 minutes. Until then, `dependency ... is not ready` is normal: it is waiting its turn. Press Ctrl+C to stop watching.
+
+## Check it
+
+**Web entrance.** Open http://192.168.0.40/whoami. Reload a few times and `Hostname` changes, because two copies take turns.
+
+**Storage.** `longhorn (default)` should be the only default:
+
+```bash
+kubectl get storageclass
+kubectl -n longhorn-system get nodes.longhorn.io    # three workers, all READY
+kubectl -n longhorn-system get backuptargets        # AVAILABLE should be true
+```
+
+**The Longhorn page.** It has no login, so it is not on the network. This opens it only for your Mac, at http://localhost:8080, until you press Ctrl+C:
+
+```bash
+kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80
+```
+
+## Add an app
+
+1. Copy `apps/whoami/` to `apps/<name>/`. Change the names, the image and the port.
+2. In the Ingress, use either a different `path`, or a `host` name that your DNS points at 192.168.0.40.
+3. Add `- <name>` to `apps/kustomization.yaml`.
+4. Merge to `main`. Flux notices within a minute or so. To hurry it: `flux reconcile kustomization apps --with-source`.
+
+To keep data, ask for storage with a PersistentVolumeClaim and mount it in the app. Longhorn creates the volume:
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: my-app
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+```
+
+**Removing an app from git deletes it and its data from the cluster.** To protect a claim, add the annotation `kustomize.toolkit.fluxcd.io/prune: disabled` to it. Put the same annotation on the app's namespace, because deleting a namespace deletes everything in it.
+
+**Never put passwords in this repository.** It is public. The usual answer is to encrypt them with [SOPS](https://fluxcd.io/flux/guides/mozilla-sops/), which Flux can read. Set that up before the first app that needs one.
+
+## Good to know
+
+- **Backups:** Longhorn copies every volume to the NAS daily at 08:00 UTC and keeps seven. Test a restore before you rely on them.
+- **When something is stuck:** `flux get all -A` shows what failed and why. Then `kubectl -n <namespace> get pods` and `kubectl -n <namespace> describe pod <name>`.
+- **Pausing Flux:** `flux suspend kustomization apps` lets you try things by hand. `flux resume kustomization apps` puts git back in charge.
+- **Upgrading a part:** change `version` in its `release.yaml` and merge. Read the release notes first. Take Longhorn up one minor version at a time, because it can't go back down.
+- **Upgrading Flux:** `flux install --export > clusters/homelab/flux-system/gotk-components.yaml`, then merge. This uses the version of the `flux` program on your Mac.
+- **Kubernetes version:** Longhorn 1.13 requires Kubernetes 1.34 or newer, but its makers tested it only up to 1.36. This cluster runs 1.37.
+
+## If you make the repository private
+
+Flux would lose access and stop updating. Give it a read-only key first:
+
+```bash
+flux create secret git flux-system --url=ssh://git@github.com/ahmed86-star/IaC
+```
+
+Add the public key it prints to the repository on GitHub under Settings, Deploy keys. Then in `gotk-sync.yaml`, change `url` to `ssh://git@github.com/ahmed86-star/IaC` and add this under `spec`, and merge that before you switch the repository to private:
+
+```yaml
+  secretRef:
+    name: flux-system
+```

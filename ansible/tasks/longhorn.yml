@@ -1,0 +1,79 @@
+# Gets a worker ready for Longhorn. Flux installs Longhorn itself later.
+
+- name: Install what Longhorn needs on the VM
+  ansible.builtin.apt:
+    name:
+      - open-iscsi # connects volumes to the VM as disks
+      - nfs-common # backups to the NAS, and volumes shared by several apps
+      - cryptsetup # encrypted volumes; Longhorn warns if it is missing
+      - dmsetup
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Load the iSCSI kernel module
+  community.general.modprobe:
+    name: iscsi_tcp
+    persistent: present
+
+- name: Start the iSCSI service
+  ansible.builtin.systemd_service:
+    name: iscsid
+    enabled: true
+    state: started
+
+# Ubuntu's multipath service can grab Longhorn's disks, and then apps can't mount them.
+- name: Create the folder for multipath settings
+  ansible.builtin.file:
+    path: /etc/multipath/conf.d
+    state: directory
+    mode: "0755"
+
+- name: Tell multipath to leave these disks alone
+  ansible.builtin.copy:
+    dest: /etc/multipath/conf.d/longhorn.conf
+    content: |
+      # Managed by Ansible. https://longhorn.io/kb/troubleshooting-volume-with-multipath/
+      blacklist {
+          devnode "^sd[a-z0-9]+"
+      }
+    mode: "0644"
+  register: multipath_config
+
+- name: Check which services exist
+  ansible.builtin.service_facts:
+
+- name: Restart multipath to use the new settings
+  ansible.builtin.systemd_service:
+    name: multipathd
+    state: restarted
+  when:
+    - multipath_config is changed
+    - ansible_facts.services['multipathd.service'].state | default('') == 'running'
+
+# Terraform gave the disk this serial. Names like sdb can change after a restart.
+- name: Find the Longhorn disk
+  ansible.builtin.command: lsblk --nodeps --noheadings --paths --output NAME,SERIAL
+  register: disks
+  changed_when: false
+
+- name: Stop unless there is exactly one
+  ansible.builtin.assert:
+    that: longhorn_disks | length == 1
+    fail_msg: "Expected one disk with the serial 'longhorn', found {{ longhorn_disks | length }}."
+
+# This never erases anything: it stops if the disk holds another kind of filesystem.
+- name: Format the disk if it is empty
+  community.general.filesystem:
+    dev: "{{ longhorn_disks | first }}"
+    fstype: ext4
+    opts: -L longhorn
+
+# nofail: a broken disk must not stop the VM from starting.
+# x-systemd.before: k3s waits for the disk, so Longhorn never writes to the OS disk instead.
+- name: Mount the disk where Longhorn keeps its data
+  ansible.posix.mount:
+    path: /var/lib/longhorn
+    src: LABEL=longhorn
+    fstype: ext4
+    opts: defaults,nofail,x-systemd.before=k3s-agent.service
+    state: mounted

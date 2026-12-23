@@ -1,0 +1,19 @@
+# Your own apps. They start after the web entrance and storage are ready.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: traefik
+    - name: longhorn
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  path: ./apps
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
