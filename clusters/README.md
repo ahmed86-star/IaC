@@ -4,17 +4,19 @@
 
 **Once Flux is installed, merging to `main` changes the live cluster.** Before that, these files do nothing.
 
+Words in capitals, such as `APPS_IP`, and the domain `example.com` are placeholders. Replace them with your own values.
+
 ## What you get
 
 | Part | Job | Version |
 |---|---|---|
 | [Flux](https://fluxcd.io/) | Installs everything below from this repository | v2.10.2 |
-| [MetalLB](https://metallb.io/) | Load balancer: gives services an address from 192.168.0.40 to .49 | 0.16.2 |
-| [Traefik](https://doc.traefik.io/traefik/) | Web entrance at 192.168.0.40: sends each request to the right app | v3.8.2 (chart 43.3.1) |
+| [MetalLB](https://metallb.io/) | Load balancer: gives services an address on the home network | 0.16.2 |
+| [Traefik](https://doc.traefik.io/traefik/) | Web entrance: sends each request to the right app | v3.8.2 (chart 43.3.1) |
 | [Longhorn](https://longhorn.io/) | Storage: keeps two copies of app data on different workers | 1.13.1 |
 | [Prometheus and Grafana](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | Monitoring: collects measurements and draws them as graphs | chart 96.9.5 |
 | [Flux web page](https://fluxoperator.dev/web-ui/) | Shows what Flux installed and what failed. Read-only | 0.65.0 |
-| [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Password manager at https://vault.ahmed1.live. Works with the Bitwarden apps | 1.38.0 |
+| [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Password manager. Works with the Bitwarden apps | 1.38.0 |
 | whoami | A tiny test page, to prove that it all works | v1.12.0 |
 
 ## Why it is built this way
@@ -54,9 +56,9 @@ Do these in order. Each one is safe to repeat.
 
 ### 1. Let the workers use the NAS
 
-On the NAS at 192.168.0.224, edit the NFS permissions of the `longhorn-backups` folder and allow read and write for 192.168.0.24, 192.168.0.25 and 192.168.0.26. NFS version 4 must be on.
+On the NAS, edit the NFS permissions of the folder for backups and allow read and write for the three workers. NFS version 4 must be on.
 
-Also reserve 192.168.0.224 for the NAS in your router. It is inside the range that the router hands out, so another device could get it.
+Also reserve the NAS's address in your router, so no other device can get it.
 
 Longhorn works without this step, but it can't make backups.
 
@@ -110,7 +112,7 @@ Everything should say `True` under `READY` after 10 to 15 minutes. Until then, `
 
 ## Check it
 
-**Web entrance.** Open http://192.168.0.40/whoami. Reload a few times and `Hostname` changes, because two copies take turns.
+**Web entrance.** Open `http://APPS_IP/whoami`. Reload a few times and `Hostname` changes, because two copies take turns.
 
 **Storage.** `longhorn (default)` should be the only default:
 
@@ -120,14 +122,14 @@ kubectl -n longhorn-system get nodes.longhorn.io    # three workers, all READY
 kubectl -n longhorn-system get backuptargets        # AVAILABLE should be true
 ```
 
-**Monitoring.** Open http://192.168.0.40/grafana and sign in as `admin`. [Passwords](#passwords) shows how to look up the password. Good dashboards to start with:
+**Monitoring.** Open `http://APPS_IP/grafana` and sign in as `admin`. [Passwords](#passwords) shows how to look up the password. Good dashboards to start with:
 
 - *Node Exporter / Nodes*: processor, memory and disk of each VM.
 - *Kubernetes / Compute Resources / Cluster*: which apps use the most.
 
 It watches the six VMs, not the Proxmox machines under them. Measurements are kept for 15 days, or less if they reach 8 GB.
 
-**The Longhorn and Flux pages.** Open https://longhorn.ahmed1.live and https://flux.ahmed1.live. [Open an app from outside home](#open-an-app-from-outside-home) shows how to set up those names. Both ask for the same login, `admin`, and [Passwords](#passwords) shows how to look up the password.
+**The Longhorn and Flux pages.** Open `https://longhorn.example.com` and `https://flux.example.com`. [Open an app from outside home](#open-an-app-from-outside-home) shows how to set up those names. Both ask for the same login, `admin`, and [Passwords](#passwords) shows how to look up the password.
 
 The Flux page can't change anything. The Longhorn page can delete volumes, so be careful there.
 
@@ -140,7 +142,7 @@ kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80
 ## Add an app
 
 1. Copy `apps/whoami/` to `apps/<name>/`. Change the names, the image and the port.
-2. In the Ingress, use either a different `path`, or a `host` name that your DNS points at 192.168.0.40.
+2. In the Ingress, use either a different `path`, or a `host` name that your DNS points at `APPS_IP`.
 3. Add `- <name>` to `apps/kustomization.yaml`.
 4. Merge to `main`. Flux notices within a minute or so. To hurry it: `flux reconcile kustomization apps --with-source`.
 
@@ -163,13 +165,13 @@ spec:
 
 ## Open an app from outside home
 
-A [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) runs next to the cluster, on the Proxmox machine pve1. It connects out to Cloudflare, so the router needs no open ports. A route in the Cloudflare dashboard maps a name to an address at home. The routes are not in this repository.
+A [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) runs next to the cluster, on a Proxmox machine of its own. It connects out to Cloudflare, so the router needs no open ports. A route in the Cloudflare dashboard maps a name to an address at home. The routes are not in this repository.
 
-To add a route: in the Cloudflare dashboard under Networking, Tunnels, your tunnel, Routes, add a published application with the name and the service URL `http://192.168.0.40`.
+To add a route: in the Cloudflare dashboard under Networking, Tunnels, your tunnel, Routes, add a published application with the name and the service URL `http://APPS_IP`.
 
 **A route puts the page on the public internet, so the page must ask for a password first.** Grafana has its own login. Longhorn and Flux have none, so Traefik asks for one in front of them. Check in a private window that you are asked.
 
-For a second lock, [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) can ask who you are before anyone sees the page at all. It is not set up now.
+For a second lock, [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) can ask who you are before anyone sees the page at all.
 
 For another app, give its Ingress the `host` name and then add its route. If the app has no login, first copy the `router.middlewares` line from `infrastructure/dashboards/longhorn.yaml`. The service URL stays the same, because Traefik picks the app by name.
 
@@ -205,7 +207,7 @@ Grafana reads its password only on the first start. After that, change it in Gra
 
 It is a small server that speaks the same language as [Bitwarden](https://bitwarden.com/), so you use the normal Bitwarden apps and browser extensions with it. Your passwords are encrypted on your device before they are sent, with a key made from your master password. The server never sees that password, so nobody can recover it for you.
 
-**Open it at https://vault.ahmed1.live, also at home.** It refuses to work over plain `http://`. The tunnel adds the HTTPS.
+**Open it at `https://vault.example.com`, also at home.** It refuses to work over plain `http://`. The tunnel adds the HTTPS.
 
 **Nobody can sign up.** The page is on the internet, so `SIGNUPS_ALLOWED` is `false`. To let one person make an account, invite their address from your Mac:
 
@@ -214,11 +216,11 @@ export KUBECONFIG=~/.kube/homelab.yaml
 ./apps/vaultwarden/invite.sh you@example.com
 ```
 
-Then they open https://vault.ahmed1.live/#/signup and use exactly that address. No email is sent. Until they sign up, anyone who guesses the address could take the invitation, so do it right away.
+Then they open `https://vault.example.com/#/signup` and use exactly that address. No email is sent. Until they sign up, anyone who guesses the address could take the invitation, so do it right away.
 
 **Turn on two-step login** in Settings, Security, Two-step login, with an authenticator app. Print the recovery code. Don't put Cloudflare Access in front of this page, because it can block the Bitwarden phone apps.
 
-**In the apps:** on the login screen, set the server to self-hosted and enter `https://vault.ahmed1.live`.
+**In the apps:** on the login screen, set the server to self-hosted and enter `https://vault.example.com`.
 
 **Backups:** at 07:30 UTC a job makes a clean copy of the database in the same volume. At 08:00 UTC Longhorn backs up that volume to the NAS. To go back to one of the copies, list them, then put one in place. The database it replaces is kept in a `replaced-...` folder:
 

@@ -2,16 +2,18 @@
 
 This Terraform creates the six Ubuntu 24.04 VMs that k3s will run on. It stops there: installing k3s is a separate step.
 
-| VM | Node | vCPU | RAM | Disks | IP | VM ID |
-|---|---|---|---|---|---|---|
-| k3s-cp-1 | pve-04 | 2 | 4 GB | 40 GB | 192.168.0.21 | 221 |
-| k3s-cp-2 | pve-05 | 2 | 4 GB | 40 GB | 192.168.0.22 | 222 |
-| k3s-cp-3 | pve-02 | 2 | 4 GB | 40 GB | 192.168.0.23 | 223 |
-| k3s-worker-1 | pve-02 | 2 | 6 GB | 50 + 150 GB | 192.168.0.24 | 224 |
-| k3s-worker-2 | pve-03 | 4 | 10 GB | 50 + 150 GB | 192.168.0.25 | 225 |
-| k3s-worker-3 | pve-06 | 8 | 10 GB | 50 + 150 GB | 192.168.0.26 | 226 |
+Words in capitals, such as `ROUTER_IP` are placeholders. Replace them with your own values.
 
-Reserved for later: 192.168.0.20 as the cluster address, and 192.168.0.40 to .49 for apps.
+| VM | Runs on | vCPU | RAM | Disks |
+|---|---|---|---|---|
+| k3s-cp-1 | Machine 1 | 2 | 4 GB | 40 GB |
+| k3s-cp-2 | Machine 2 | 2 | 4 GB | 40 GB |
+| k3s-cp-3 | Machine 3 | 2 | 4 GB | 40 GB |
+| k3s-worker-1 | Machine 3 | 2 | 6 GB | 50 + 150 GB |
+| k3s-worker-2 | Machine 4 | 4 | 10 GB | 50 + 150 GB |
+| k3s-worker-3 | Machine 5 | 8 | 10 GB | 50 + 150 GB |
+
+Each VM has a fixed address. One more address is kept for the cluster itself, and a small range for apps.
 
 ## Why it is built this way
 
@@ -19,7 +21,7 @@ Reserved for later: 192.168.0.20 as the cluster address, and 192.168.0.40 to .49
 
 **Why three control planes on three machines?** The control plane keeps the cluster's state in a database called etcd. etcd only accepts changes while more than half of its members are up. With three members, two can carry on when one is lost. Two members would be no better than one, because losing either leaves only half. That protection only works if no two control planes share a physical machine.
 
-**Why is pve1 left out?** etcd writes to disk constantly and becomes unstable when writes are slow. pve1 has a hard disk, and it runs your `cloudflared` container.
+**Why is one machine left out?** etcd writes to disk constantly and becomes unstable when writes are slow. The sixth machine has a hard disk instead of an SSD, so it only runs the Cloudflare tunnel.
 
 **Why `local-lvm` for VM disks?** It is the SSD inside each node, so it is fast and does not depend on the NAS. The cost is that a VM cannot move to another node by itself. That is fine here, because Kubernetes handles a lost node by restarting its pods elsewhere.
 
@@ -33,12 +35,12 @@ Reserved for later: 192.168.0.20 as the cluster address, and 192.168.0.40 to .49
 
 ## Before you start
 
-1. **Check the DHCP range.** On your router (http://192.168.0.1), make sure it does not hand out .20 to .26 or .40 to .49. If it does, it can give a VM's address to a phone, and both will drop off the network at random. Shrink the range, or change the IPs in `variables.tf`. IPs are easy to change now, and hard once k3s is installed.
+1. **Check the DHCP range.** On your router (`http://ROUTER_IP`), make sure it does not hand out the addresses you picked for the VMs, the cluster and the apps. If it does, it can give a VM's address to a phone, and both will drop off the network at random. Shrink the range, or change the IPs in `variables.tf`. IPs are easy to change now, and hard once k3s is installed.
 
 2. **Check the addresses are still free.** On any Proxmox node:
 
    ```bash
-   for i in 20 21 22 23 24 25 26; do ping -c1 -W1 192.168.0.$i >/dev/null && echo "192.168.0.$i IN USE"; done; echo done
+   for ip in CLUSTER_IP VM_1_IP VM_2_IP; do ping -c1 -W1 $ip >/dev/null && echo "$ip IN USE"; done; echo done
    ```
 
 3. **Install Terraform on your Mac:**
@@ -50,7 +52,7 @@ Reserved for later: 192.168.0.20 as the cluster address, and 192.168.0.40 to .49
 4. **Check your Mac can reach Proxmox.** This should print some HTML:
 
    ```bash
-   curl -sk https://192.168.0.12:8006/ | head -5
+   curl -sk https://PROXMOX_IP:8006/ | head -5
    ```
 
 5. **Have an SSH key.** If `cat ~/.ssh/id_ed25519.pub` finds nothing, run `ssh-keygen -t ed25519`.
@@ -79,7 +81,7 @@ pveum acl modify /sdn/zones/localnetwork --users terraform@pve --roles PVESDNUse
 pveum user token add terraform@pve terraform --privsep 0
 ```
 
-This user has no rights on container 100 (`cloudflared`) or on the NAS storage, where the old disks for VMs 105 to 108 are.
+This user has no rights on anything outside the `k3s` pool, or on the NAS.
 
 ## Create the VMs
 
@@ -102,7 +104,7 @@ The first plan should say **11 to add, 0 to change, 0 to destroy**: five images 
 Give the VMs a few minutes to install updates on first boot, then check one:
 
 ```bash
-ssh ubuntu@192.168.0.24
+ssh ubuntu@WORKER_1_IP
 cloud-init status --wait          # should end with: done
 lsblk -o NAME,SIZE,SERIAL         # workers show a 150G disk with serial "longhorn"
 ```
