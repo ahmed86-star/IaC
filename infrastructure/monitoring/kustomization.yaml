@@ -3,5 +3,6 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - grafana-login.yaml
+  - alert-email.yaml
   - release.yaml
   - web-address.yaml

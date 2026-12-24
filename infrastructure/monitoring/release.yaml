@@ -33,6 +33,10 @@ spec:
     crds: CreateReplace
     strategy:
       name: RetryOnFailure
+  # The address and password for alert emails, merged into the values below.
+  valuesFrom:
+    - kind: Secret
+      name: alert-email
   values:
     # Short, predictable names, such as "monitoring-grafana".
     fullnameOverride: monitoring
@@ -58,9 +62,8 @@ spec:
         path: /grafana
       sidecar:
         datasources:
-          # Matches alertmanager being off below.
           alertmanager:
-            enabled: false
+            enabled: true
       # Where Prometheus finds Grafana's own measurements, because of the sub path above.
       serviceMonitor:
         path: /grafana/metrics
@@ -80,6 +83,10 @@ spec:
 
     prometheus:
       prometheusSpec:
+        # Two copies on different workers. With one, nobody would notice if its own worker died,
+        # because its volume can't move to another worker on its own.
+        replicas: 2
+        podAntiAffinity: hard
         # Whichever limit is reached first deletes the oldest measurements.
         retention: 15d
         retentionSize: 8GB
@@ -101,9 +108,46 @@ spec:
           limits:
             memory: 2Gi
 
-    # Alertmanager sends alerts to email or a phone. Off until there is somewhere to send them.
+    # Prometheus decides that something is wrong. Alertmanager turns that into an email.
+    # The address and password come from alert-email.yaml, which is encrypted in git.
     alertmanager:
-      enabled: false
+      config:
+        global:
+          smtp_smarthost: smtp.gmail.com:587
+        route:
+          # One email for each kind of problem, not one for each machine or app.
+          group_by: [alertname, namespace]
+          # Remind once a day while a problem lasts.
+          repeat_interval: 1d
+          # Alerts that no route below picks up are dropped. They stay visible in Grafana.
+          receiver: "null"
+          routes:
+            - receiver: email
+              matchers:
+                - severity =~ "warning|critical"
+      templateFiles:
+        # Replaces the standard email, whose links only work inside the cluster.
+        email.tmpl: |-
+          {{ define "email.default.subject" }}[Homelab] {{ if eq .Status "firing" }}Problem{{ else }}Fixed{{ end }}: {{ .CommonLabels.alertname }}{{ end }}
+          {{ define "email.default.html" }}
+          {{ range .Alerts }}
+          <p><b>{{ if eq .Status "firing" }}Problem{{ else }}Fixed{{ end }}: {{ .Annotations.summary }}</b> ({{ .Labels.severity }})<br>
+          {{ .Annotations.description }}<br>
+          Started {{ .StartsAt.UTC.Format "2 Jan 15:04" }} UTC{{ if eq .Status "resolved" }}, ended {{ .EndsAt.UTC.Format "2 Jan 15:04" }} UTC{{ end }}.
+          {{ if .Annotations.runbook_url }}<a href="{{ .Annotations.runbook_url }}">What this alert means</a>{{ end }}</p>
+          {{ end }}
+          <p><a href="https://grafana.ahmed1.live/grafana/alerting/list">Open Grafana</a></p>
+          {{ end }}
+      alertmanagerSpec:
+        # Two copies on different workers, so that one can still send when the other's worker dies.
+        replicas: 2
+        podAntiAffinity: hard
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
 
     # Dashboards for operating systems that this cluster doesn't have.
     nodeExporter:
