@@ -49,7 +49,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    # No host name, so it answers at http://192.168.0.40/whoami without any DNS.
+    # No host name, so it answers at http://${APPS_IP}/whoami without any DNS.
     - http:
         paths:
           - path: /whoami

@@ -41,6 +41,6 @@ spec:
       # Longhorn has these disks to itself, so it needs to keep less space free.
       storageMinimalAvailablePercentage: 10
     defaultBackupStore:
-      backupTarget: nfs://192.168.0.224:/volume1/longhorn-backups
+      backupTarget: ${NAS_BACKUPS}
     longhornUI:
       replicas: 1

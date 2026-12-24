@@ -22,7 +22,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - host: longhorn.ahmed1.live
+    - host: longhorn.${DOMAIN}
       http:
         paths:
           - path: /

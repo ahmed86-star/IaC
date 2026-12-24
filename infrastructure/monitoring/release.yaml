@@ -46,8 +46,8 @@ spec:
       grafana.ini:
         server:
           # The address that Grafana puts in shared links. At home,
-          # http://192.168.0.40/grafana keeps working too.
-          domain: grafana.ahmed1.live
+          # http://${APPS_IP}/grafana keeps working too.
+          domain: grafana.${DOMAIN}
           root_url: "https://%(domain)s/grafana/"
           serve_from_sub_path: true
       ingress:
