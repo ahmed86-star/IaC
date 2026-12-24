@@ -41,7 +41,7 @@ spec:
     web:
       serverOnly: true
       config:
-        baseURL: https://flux.ahmed1.live
+        baseURL: https://flux.${DOMAIN}
         # Every visitor counts as this user, who can look but not change anything.
         # The login is in front of the page, not in it.
         authentication:
@@ -56,7 +56,7 @@ spec:
         annotations:
           traefik.ingress.kubernetes.io/router.middlewares: dashboards-login@kubernetescrd
         hosts:
-          - host: flux.ahmed1.live
+          - host: flux.${DOMAIN}
             paths:
               - path: /
                 pathType: Prefix

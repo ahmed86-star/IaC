@@ -30,7 +30,7 @@ spec:
           image: vaultwarden/server:1.38.0 # https://github.com/dani-garcia/vaultwarden/releases
           env:
             - name: DOMAIN
-              value: https://vault.ahmed1.live
+              value: https://vault.${DOMAIN}
             # Nobody can make an account. This page is on the internet, so keep it "false".
             # To add an account, see "Vaultwarden" in clusters/README.md.
             - name: SIGNUPS_ALLOWED
@@ -106,7 +106,7 @@ spec:
   ingressClassName: traefik
   rules:
     # Reached through the Cloudflare tunnel, which adds the HTTPS that Vaultwarden needs.
-    - host: vault.ahmed1.live
+    - host: vault.${DOMAIN}
       http:
         paths:
           - path: /

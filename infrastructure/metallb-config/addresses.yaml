@@ -6,7 +6,7 @@ metadata:
   namespace: metallb-system
 spec:
   addresses:
-    - 192.168.0.40-192.168.0.49
+    - ${APPS_IP_RANGE}
 ---
 # Layer 2: one worker answers for each address, and another takes over if it fails.
 apiVersion: metallb.io/v1beta1

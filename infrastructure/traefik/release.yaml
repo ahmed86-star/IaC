@@ -47,4 +47,4 @@ spec:
     service:
       annotations:
         # Always the same address, so DNS names can point at it.
-        metallb.io/loadBalancerIPs: 192.168.0.40
+        metallb.io/loadBalancerIPs: ${APPS_IP}
