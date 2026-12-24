@@ -1,0 +1,109 @@
+# A page that shows what Flux installed and what failed. Flux has none of its own, so this
+# is the one from the Flux Operator project, without the operator.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: flux-operator
+  namespace: flux-system
+spec:
+  type: oci
+  interval: 12h
+  url: oci://ghcr.io/controlplaneio-fluxcd/charts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flux-web
+  namespace: flux-system
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: flux-operator
+      version: 0.65.0 # https://github.com/controlplaneio-fluxcd/flux-operator/releases
+      sourceRef:
+        kind: HelmRepository
+        name: flux-operator
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+  values:
+    fullnameOverride: flux-web
+    # The page needs these definitions to start.
+    installCRDs: true
+    rbac:
+      # Cluster admin rights are only for the operator, which isn't installed.
+      create: false
+      createAggregation: false
+    web:
+      serverOnly: true
+      config:
+        baseURL: https://flux.ahmed1.live
+        # Every visitor counts as this user, who can look but not change anything.
+        # The login is in front of the page, not in it.
+        authentication:
+          type: Anonymous
+          anonymous:
+            username: flux-web-viewer
+      rbac:
+        createRoles: false
+      ingress:
+        enabled: true
+        className: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.middlewares: dashboards-login@kubernetescrd
+        hosts:
+          - host: flux.ahmed1.live
+            paths:
+              - path: /
+                pathType: Prefix
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 512Mi
+---
+# "view" is built into Kubernetes: read most things, but no Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: flux-web-viewer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: flux-web-viewer
+---
+# What the page needs on top of "view". It only shows a namespace to users who can read
+# resourcesets there, even though there are none.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: flux-web-viewer
+rules:
+  - apiGroups: [fluxcd.controlplane.io]
+    resources: ["*"]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: flux-web-viewer-extra
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flux-web-viewer
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: flux-web-viewer
