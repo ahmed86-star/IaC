@@ -12,6 +12,7 @@
 | [MetalLB](https://metallb.io/) | Load balancer: gives services an address from 192.168.0.40 to .49 | 0.16.2 |
 | [Traefik](https://doc.traefik.io/traefik/) | Web entrance at 192.168.0.40: sends each request to the right app | v3.8.2 (chart 43.3.1) |
 | [Longhorn](https://longhorn.io/) | Storage: keeps two copies of app data on different workers | 1.13.1 |
+| [Prometheus and Grafana](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | Monitoring: collects measurements and draws them as graphs | chart 96.9.5 |
 | whoami | A tiny test page, to prove that it all works | v1.12.0 |
 
 ## Why it is built this way
@@ -25,6 +26,8 @@
 **Why Longhorn?** The storage that comes with k3s keeps data on one VM. If that VM dies, so does the app's data. Longhorn writes everything to two workers at once, so an app can restart on another one and find its data.
 
 **Why two copies and backups?** Copies protect you from a broken machine. They don't protect you from deleting the wrong thing, because both copies delete it. Backups on the NAS do.
+
+**Why Prometheus and Grafana?** Prometheus asks every VM and app for its numbers every 30 seconds and stores them. Grafana reads them and draws the graphs. You need both, because Grafana stores no measurements itself.
 
 **Why is Flux not given a GitHub token?** The repository is public, so Flux can read it without one. That is one less secret in the cluster. See [If you make the repository private](#if-you-make-the-repository-private).
 
@@ -84,7 +87,18 @@ kubectl apply --server-side -f clusters/homelab/flux-system/gotk-sync.yaml
 
 The first `apply` installs Flux and the last one points it at this repository. From here Flux does the rest, and also looks after itself.
 
-### 4. Watch it work
+### 4. Give the cluster the key to the encrypted passwords
+
+Passwords in this repository are locked with a key that is kept on your Mac. Flux needs a copy to read them:
+
+```bash
+kubectl -n flux-system create secret generic sops-age \
+  --from-file=age.agekey=$HOME/.config/sops/age/homelab.agekey
+```
+
+Without it, only monitoring stays `False` under `READY`. The rest works.
+
+### 5. Watch it work
 
 ```bash
 flux get kustomizations --watch
@@ -103,6 +117,13 @@ kubectl get storageclass
 kubectl -n longhorn-system get nodes.longhorn.io    # three workers, all READY
 kubectl -n longhorn-system get backuptargets        # AVAILABLE should be true
 ```
+
+**Monitoring.** Open http://192.168.0.40/grafana and sign in as `admin`. [Passwords](#passwords) shows how to look up the password. Good dashboards to start with:
+
+- *Node Exporter / Nodes*: processor, memory and disk of each VM.
+- *Kubernetes / Compute Resources / Cluster*: which apps use the most.
+
+It watches the six VMs, not the Proxmox machines under them. Measurements are kept for 15 days, or less if they reach 8 GB.
 
 **The Longhorn page.** It has no login, so it is not on the network. This opens it only for your Mac, at http://localhost:8080, until you press Ctrl+C:
 
@@ -134,7 +155,27 @@ spec:
 
 **Removing an app from git deletes it and its data from the cluster.** To protect a claim, add the annotation `kustomize.toolkit.fluxcd.io/prune: disabled` to it. Put the same annotation on the app's namespace, because deleting a namespace deletes everything in it.
 
-**Never put passwords in this repository.** It is public. The usual answer is to encrypt them with [SOPS](https://fluxcd.io/flux/guides/mozilla-sops/), which Flux can read. Set that up before the first app that needs one.
+## Passwords
+
+**Never put a readable password in this repository.** It is public. Encrypt it with [SOPS](https://getsops.io/) first, as `infrastructure/monitoring/grafana-login.yaml` does.
+
+There are two keys. The public one, in `.sops.yaml`, can only lock, so anyone may see it. The private one unlocks. It exists on your Mac in `~/.config/sops/age/homelab.agekey` and in the cluster. **Keep a copy of that file in your password manager.** If you lose it, you have to make new passwords.
+
+Tell SOPS where the key is. Add this line to `~/.zshrc` to make it permanent:
+
+```bash
+export SOPS_AGE_KEY_FILE=~/.config/sops/age/homelab.agekey
+```
+
+Look up the Grafana password:
+
+```bash
+sops decrypt --extract '["stringData"]["admin-password"]' infrastructure/monitoring/grafana-login.yaml
+```
+
+To add a password for another app, write a normal Kubernetes Secret and run `sops encrypt --in-place <file>` before you commit it. Files in `infrastructure/monitoring` are unlocked already. For another folder, copy the `decryption` part of `monitoring` in `clusters/homelab/infrastructure.yaml` to the entry that installs it.
+
+Grafana reads its password only on the first start. After that, change it in Grafana itself.
 
 ## Good to know
 

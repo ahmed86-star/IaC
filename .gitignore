@@ -12,3 +12,6 @@ crash*.log
 !*.tfvars.example
 
 .DS_Store
+
+# Private keys that unlock the encrypted passwords.
+*.agekey
