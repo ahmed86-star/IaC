@@ -10,6 +10,7 @@ crash*.log
 # Real values stay on your machine. Only the example is committed.
 *.tfvars
 !*.tfvars.example
+ansible/hosts.yml
 
 .DS_Store
 

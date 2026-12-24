@@ -1,6 +1,44 @@
 # Copy this file to terraform.tfvars, which git ignores, and fill it in.
+# The addresses that start with 192.0.2 are examples.
 
 # The output of: cat ~/.ssh/id_ed25519.pub
 ssh_public_keys = ["ssh-ed25519 AAAA... you@your-mac"]
 
-# To change IPs, sizes or nodes, edit the defaults of "vms" in variables.tf.
+# The Proxmox API. Any machine works, because they are all in one cluster.
+proxmox_endpoint = "https://192.0.2.12:8006/"
+
+# Your router, and the DNS servers for the VMs.
+gateway     = "192.0.2.1"
+dns_servers = ["192.0.2.1", "1.1.1.1"]
+
+# VM IDs and machines that Terraform must not use.
+reserved_vm_ids = [100]
+excluded_nodes  = ["node-6"]
+
+# Memory is in MiB and disks are in GiB. Use addresses that your router doesn't hand out.
+vms = {
+  k3s-cp-1 = {
+    role  = "control-plane", node = "node-1", vm_id = 221, ip = "192.0.2.21"
+    cores = 2, memory = 4096, os_disk_size = 40
+  }
+  k3s-cp-2 = {
+    role  = "control-plane", node = "node-2", vm_id = 222, ip = "192.0.2.22"
+    cores = 2, memory = 4096, os_disk_size = 40
+  }
+  k3s-cp-3 = {
+    role  = "control-plane", node = "node-3", vm_id = 223, ip = "192.0.2.23"
+    cores = 2, memory = 4096, os_disk_size = 40
+  }
+  k3s-worker-1 = {
+    role  = "worker", node = "node-3", vm_id = 224, ip = "192.0.2.24"
+    cores = 2, memory = 6144, os_disk_size = 50, longhorn_disk_gb = 150
+  }
+  k3s-worker-2 = {
+    role  = "worker", node = "node-4", vm_id = 225, ip = "192.0.2.25"
+    cores = 4, memory = 10240, os_disk_size = 50, longhorn_disk_gb = 150
+  }
+  k3s-worker-3 = {
+    role  = "worker", node = "node-5", vm_id = 226, ip = "192.0.2.26"
+    cores = 8, memory = 10240, os_disk_size = 50, longhorn_disk_gb = 150
+  }
+}

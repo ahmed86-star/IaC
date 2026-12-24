@@ -5,3 +5,14 @@ resources:
   - grafana-login.yaml
   - release.yaml
   - web-address.yaml
+patches:
+  # A password may contain ${...}, so Flux must not fill anything in there.
+  - target:
+      kind: Secret
+    patch: |-
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: any
+        annotations:
+          kustomize.toolkit.fluxcd.io/substitute: disabled

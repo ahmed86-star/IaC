@@ -37,6 +37,7 @@ On your Mac:
 ```bash
 brew install ansible kubectl
 cd ~/IaC/ansible
+cp hosts.example.yml hosts.yml   # only the first time, then fill in your addresses
 ansible k3s -m ping     # all six should answer "pong"
 ```
 

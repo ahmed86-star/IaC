@@ -3,7 +3,6 @@
 variable "proxmox_endpoint" {
   description = "URL of the Proxmox API. Any node works, because they are all in one cluster."
   type        = string
-  default     = "https://192.168.0.12:8006/"
 }
 
 variable "proxmox_insecure" {
@@ -45,7 +44,7 @@ variable "network_bridge" {
 }
 
 variable "network_prefix_length" {
-  description = "Size of the home network. 24 means 192.168.0.0 to 192.168.0.255."
+  description = "Size of the home network. 24 means addresses that differ only in the last number."
   type        = number
   default     = 24
 }
@@ -53,13 +52,11 @@ variable "network_prefix_length" {
 variable "gateway" {
   description = "Router address."
   type        = string
-  default     = "192.168.0.1"
 }
 
 variable "dns_servers" {
   description = "DNS servers for the VMs."
   type        = list(string)
-  default     = ["192.168.0.1", "1.1.1.1"]
 }
 
 # --- Storage and image ---
@@ -109,33 +106,6 @@ variable "vms" {
     longhorn_disk_gb = optional(number)
   }))
 
-  default = {
-    k3s-cp-1 = {
-      role  = "control-plane", node = "pve-04", vm_id = 221, ip = "192.168.0.21"
-      cores = 2, memory = 4096, os_disk_size = 40
-    }
-    k3s-cp-2 = {
-      role  = "control-plane", node = "pve-05", vm_id = 222, ip = "192.168.0.22"
-      cores = 2, memory = 4096, os_disk_size = 40
-    }
-    k3s-cp-3 = {
-      role  = "control-plane", node = "pve-02", vm_id = 223, ip = "192.168.0.23"
-      cores = 2, memory = 4096, os_disk_size = 40
-    }
-    k3s-worker-1 = {
-      role  = "worker", node = "pve-02", vm_id = 224, ip = "192.168.0.24"
-      cores = 2, memory = 6144, os_disk_size = 50, longhorn_disk_gb = 150
-    }
-    k3s-worker-2 = {
-      role  = "worker", node = "pve-03", vm_id = 225, ip = "192.168.0.25"
-      cores = 4, memory = 10240, os_disk_size = 50, longhorn_disk_gb = 150
-    }
-    k3s-worker-3 = {
-      role  = "worker", node = "pve-06", vm_id = 226, ip = "192.168.0.26"
-      cores = 8, memory = 10240, os_disk_size = 50, longhorn_disk_gb = 150
-    }
-  }
-
   validation {
     condition     = alltrue([for vm in var.vms : contains(["control-plane", "worker"], vm.role)])
     error_message = "Each VM's role must be control-plane or worker."
@@ -143,7 +113,7 @@ variable "vms" {
 
   validation {
     condition     = alltrue([for vm in var.vms : can(cidrhost("${vm.ip}/32", 0))])
-    error_message = "Each VM's ip must be a plain IPv4 address, such as 192.168.0.21."
+    error_message = "Each VM's ip must be a plain IPv4 address, such as 192.0.2.21."
   }
 
   validation {
@@ -152,13 +122,24 @@ variable "vms" {
   }
 
   validation {
-    # 100 is the cloudflared container. 105 to 108 still have old disk images on the NAS.
-    condition     = length(setintersection([for vm in var.vms : vm.vm_id], [100, 105, 106, 107, 108])) == 0
-    error_message = "VM IDs 100 and 105 to 108 are reserved."
+    condition     = length(setintersection([for vm in var.vms : vm.vm_id], var.reserved_vm_ids)) == 0
+    error_message = "A VM uses an ID from reserved_vm_ids."
   }
 
   validation {
-    condition     = alltrue([for vm in var.vms : vm.node != "pve1"])
-    error_message = "pve1 stays out of the cluster. It runs the cloudflared container."
+    condition     = length(setintersection([for vm in var.vms : vm.node], var.excluded_nodes)) == 0
+    error_message = "A VM is on a machine from excluded_nodes."
   }
+}
+
+variable "reserved_vm_ids" {
+  description = "VM IDs that something else in Proxmox uses, or whose old disks still exist."
+  type        = set(number)
+  default     = []
+}
+
+variable "excluded_nodes" {
+  description = "Machines that must stay out of the cluster."
+  type        = set(string)
+  default     = []
 }

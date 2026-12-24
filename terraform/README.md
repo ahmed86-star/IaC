@@ -35,7 +35,7 @@ Each VM has a fixed address. One more address is kept for the cluster itself, an
 
 ## Before you start
 
-1. **Check the DHCP range.** On your router (`http://ROUTER_IP`), make sure it does not hand out the addresses you picked for the VMs, the cluster and the apps. If it does, it can give a VM's address to a phone, and both will drop off the network at random. Shrink the range, or change the IPs in `variables.tf`. IPs are easy to change now, and hard once k3s is installed.
+1. **Check the DHCP range.** On your router (`http://ROUTER_IP`), make sure it does not hand out the addresses you picked for the VMs, the cluster and the apps. If it does, it can give a VM's address to a phone, and both will drop off the network at random. Shrink the range, or change the IPs in `terraform.tfvars`. IPs are easy to change now, and hard once k3s is installed.
 
 2. **Check the addresses are still free.** On any Proxmox node:
 
@@ -88,7 +88,7 @@ This user has no rights on anything outside the `k3s` pool, or on the NAS.
 On your Mac, in this folder:
 
 ```bash
-cp terraform.tfvars.example terraform.tfvars   # then paste in your public SSH key
+cp terraform.tfvars.example terraform.tfvars   # then fill in your own values
 
 # Paste the secret when asked. This keeps it out of your shell history.
 read -rs TOKEN_SECRET

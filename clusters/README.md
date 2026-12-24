@@ -43,6 +43,7 @@ clusters/homelab/
   infrastructure.yaml  the order to install the parts below
   apps.yaml            your apps, after Traefik and Longhorn
 infrastructure/        one folder for each part
+  settings/            the addresses of your home network, encrypted
 apps/                  one folder for each app
 ```
 
@@ -100,7 +101,7 @@ kubectl -n flux-system create secret generic sops-age \
   --from-file=age.agekey=$HOME/.config/sops/age/homelab.agekey
 ```
 
-Without it, only monitoring stays `False` under `READY`. The rest works.
+Flux needs it for the addresses of your home network too, so most parts stay `False` under `READY` until it has the key.
 
 ### 5. Watch it work
 
@@ -175,6 +176,16 @@ For a second lock, [Cloudflare Access](https://developers.cloudflare.com/cloudfl
 
 For another app, give its Ingress the `host` name and then add its route. If the app has no login, first copy the `router.middlewares` line from `infrastructure/dashboards/longhorn.yaml`. The service URL stays the same, because Traefik picks the app by name.
 
+## Addresses
+
+The domain and the addresses of the home network are encrypted too, in `infrastructure/settings/home-network.yaml`. To see or change them, with the key from [Passwords](#passwords):
+
+```bash
+sops edit infrastructure/settings/home-network.yaml
+```
+
+Flux fills them in where a file says `${DOMAIN}`, `${APPS_IP}`, `${APPS_IP_RANGE}` or `${NAS_BACKUPS}`. It does that for each entry in `clusters/homelab/` that has `substituteFrom`. If a file in one of those folders needs a literal `${NAME}`, for example in a script, write `$${NAME}`.
+
 ## Passwords
 
 **Never put a readable password in this repository.** It is public. Encrypt it with [SOPS](https://getsops.io/) first, as `infrastructure/monitoring/grafana-login.yaml` does.
@@ -199,7 +210,7 @@ Look up the Grafana password:
 sops decrypt --extract '["stringData"]["admin-password"]' infrastructure/monitoring/grafana-login.yaml
 ```
 
-To add a password for another app, write a normal Kubernetes Secret and run `sops encrypt --in-place <file>` before you commit it. Files in `infrastructure/monitoring` and `infrastructure/dashboards` are unlocked already. For another folder, copy the `decryption` part of `monitoring` in `clusters/homelab/infrastructure.yaml` to the entry that installs it.
+To add a password for another app, write a normal Kubernetes Secret and run `sops encrypt --in-place <file>` before you commit it. Files in `infrastructure/monitoring` and `infrastructure/dashboards` are unlocked already. For another folder, copy the `decryption` part of `monitoring` in `clusters/homelab/infrastructure.yaml` to the entry that installs it. Also copy the `patches` part of `infrastructure/monitoring/kustomization.yaml`, so that Flux leaves the password as it is.
 
 Grafana reads its password only on the first start. After that, change it in Grafana itself.
 

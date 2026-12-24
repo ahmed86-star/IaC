@@ -1,6 +1,27 @@
 # What Flux installs, and in which order. Each entry is one folder in this repository.
 # dependsOn makes an entry wait until the ones it names are healthy.
 ---
+# This home's addresses, encrypted. The entries below that have substituteFrom fill them in.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: settings
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 2m
+  timeout: 5m
+  path: ./infrastructure/settings
+  prune: true
+  wait: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
 # Load balancer: gives services an address on the home network.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -26,6 +47,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
+    - name: settings
     - name: metallb
   interval: 1h
   retryInterval: 2m
@@ -33,6 +55,10 @@ spec:
   path: ./infrastructure/metallb-config
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: home-network
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -45,6 +71,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
+    - name: settings
     - name: metallb-config
   interval: 1h
   retryInterval: 2m
@@ -52,6 +79,10 @@ spec:
   path: ./infrastructure/traefik
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: home-network
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -63,12 +94,18 @@ metadata:
   name: longhorn
   namespace: flux-system
 spec:
+  dependsOn:
+    - name: settings
   interval: 1h
   retryInterval: 2m
   timeout: 20m
   path: ./infrastructure/longhorn
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: home-network
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -100,6 +137,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
+    - name: settings
     - name: traefik
     - name: longhorn
   interval: 1h
@@ -113,6 +151,10 @@ spec:
     provider: sops
     secretRef:
       name: sops-age
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: home-network
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -125,6 +167,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
+    - name: settings
     - name: traefik
     - name: longhorn
   interval: 1h
@@ -138,6 +181,10 @@ spec:
     provider: sops
     secretRef:
       name: sops-age
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: home-network
   sourceRef:
     kind: GitRepository
     name: flux-system

@@ -1,0 +1,23 @@
+# Copy this file to hosts.yml, which git ignores, and fill it in. The addresses are examples.
+# The VMs from ../terraform/terraform.tfvars. Change an IP there and here together.
+k3s:
+  children:
+    servers:
+      hosts:
+        k3s-cp-1:
+          ansible_host: 192.0.2.21
+        k3s-cp-2:
+          ansible_host: 192.0.2.22
+        k3s-cp-3:
+          ansible_host: 192.0.2.23
+    agents:
+      hosts:
+        k3s-worker-1:
+          ansible_host: 192.0.2.24
+        k3s-worker-2:
+          ansible_host: 192.0.2.25
+        k3s-worker-3:
+          ansible_host: 192.0.2.26
+  vars:
+    # The shared cluster address. kube-vip moves it to a healthy control plane.
+    api_vip: 192.0.2.20
