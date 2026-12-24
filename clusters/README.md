@@ -155,6 +155,19 @@ spec:
 
 **Removing an app from git deletes it and its data from the cluster.** To protect a claim, add the annotation `kustomize.toolkit.fluxcd.io/prune: disabled` to it. Put the same annotation on the app's namespace, because deleting a namespace deletes everything in it.
 
+## Open an app from outside home
+
+A [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) runs next to the cluster, on the Proxmox machine pve1. It connects out to Cloudflare, so the router needs no open ports. A route in the Cloudflare dashboard maps a name to an address at home. The routes are not in this repository.
+
+For Grafana at https://grafana.ahmed1.live, do these in order:
+
+1. **Lock first.** In Zero Trust, under Access controls, Applications, create a self-hosted application for the name, with a policy that allows only your email address.
+2. **Then the route.** Under Networking, Tunnels, your tunnel, Routes, add a published application for the same name with the service URL `http://192.168.0.40`.
+
+A route without the lock is open to everyone on the internet. For Grafana that shows strangers a login page. For an app without a login, such as Longhorn, it would hand them full control, so never add a route for one without the lock.
+
+For another app, give its Ingress the `host` name and repeat both steps. The service URL stays the same, because Traefik picks the app by name.
+
 ## Passwords
 
 **Never put a readable password in this repository.** It is public. Encrypt it with [SOPS](https://getsops.io/) first, as `infrastructure/monitoring/grafana-login.yaml` does.

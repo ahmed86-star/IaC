@@ -45,9 +45,10 @@ spec:
         passwordKey: admin-password
       grafana.ini:
         server:
-          # Lets Grafana live at http://192.168.0.40/grafana, so it needs no DNS name.
-          domain: 192.168.0.40
-          root_url: "%(protocol)s://%(domain)s/grafana/"
+          # The address that Grafana puts in shared links. At home,
+          # http://192.168.0.40/grafana keeps working too.
+          domain: grafana.ahmed1.live
+          root_url: "https://%(domain)s/grafana/"
           serve_from_sub_path: true
       ingress:
         enabled: true

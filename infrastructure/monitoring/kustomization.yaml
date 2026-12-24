@@ -4,3 +4,4 @@ resources:
   - namespace.yaml
   - grafana-login.yaml
   - release.yaml
+  - web-address.yaml
