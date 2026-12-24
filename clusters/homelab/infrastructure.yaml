@@ -91,3 +91,28 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system
+---
+# Graphs of how the machines and apps are doing. Nothing else waits for it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: monitoring
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: traefik
+    - name: longhorn
+  interval: 1h
+  retryInterval: 2m
+  timeout: 15m
+  path: ./infrastructure/monitoring
+  prune: true
+  wait: true
+  # Unlocks the encrypted Grafana login with the key stored in the cluster.
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  sourceRef:
+    kind: GitRepository
+    name: flux-system

@@ -1,0 +1,124 @@
+# Prometheus collects measurements from every VM and app, and Grafana draws them.
+# This chart installs both, with ready-made dashboards.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: prometheus-community
+  namespace: monitoring
+spec:
+  type: oci
+  interval: 12h
+  url: oci://ghcr.io/prometheus-community/charts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: monitoring
+  namespace: monitoring
+spec:
+  interval: 1h
+  timeout: 10m
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: 96.9.5 # https://github.com/prometheus-community/helm-charts/releases
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    # Helm skips a chart's CRDs on upgrades unless told otherwise.
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
+  values:
+    # Short, predictable names, such as "monitoring-grafana".
+    fullnameOverride: monitoring
+
+    grafana:
+      # The login comes from grafana-login.yaml, which is encrypted in git.
+      admin:
+        existingSecret: grafana-login
+        userKey: admin-user
+        passwordKey: admin-password
+      grafana.ini:
+        server:
+          # Lets Grafana live at http://192.168.0.40/grafana, so it needs no DNS name.
+          domain: 192.168.0.40
+          root_url: "%(protocol)s://%(domain)s/grafana/"
+          serve_from_sub_path: true
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        # An empty host answers on the plain IP address.
+        hosts: [""]
+        path: /grafana
+      sidecar:
+        datasources:
+          # Matches alertmanager being off below.
+          alertmanager:
+            enabled: false
+      # Where Prometheus finds Grafana's own measurements, because of the sub path above.
+      serviceMonitor:
+        path: /grafana/metrics
+      # Keeps dashboards that you make yourself.
+      persistence:
+        enabled: true
+        size: 2Gi
+      # The volume can only be used by one copy at a time, so stop the old one first.
+      deploymentStrategy:
+        type: Recreate
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          memory: 768Mi
+
+    prometheus:
+      prometheusSpec:
+        # Whichever limit is reached first deletes the oldest measurements.
+        retention: 15d
+        retentionSize: 8GB
+        # Also collect from apps you add later, not only from this chart.
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        ruleSelectorNilUsesHelmValues: false
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              accessModes: [ReadWriteOnce]
+              resources:
+                requests:
+                  storage: 10Gi
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            memory: 2Gi
+
+    # Alertmanager sends alerts to email or a phone. Off until there is somewhere to send them.
+    alertmanager:
+      enabled: false
+
+    # Dashboards for operating systems that this cluster doesn't have.
+    nodeExporter:
+      operatingSystems:
+        aix:
+          enabled: false
+        darwin:
+          enabled: false
+
+    # k3s runs these inside its own process and doesn't open their ports to the network.
+    # Left on, they would show up as permanently down.
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeProxy:
+      enabled: false
+    kubeEtcd:
+      enabled: false
