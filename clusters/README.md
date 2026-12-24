@@ -14,6 +14,7 @@
 | [Longhorn](https://longhorn.io/) | Storage: keeps two copies of app data on different workers | 1.13.1 |
 | [Prometheus and Grafana](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | Monitoring: collects measurements and draws them as graphs | chart 96.9.5 |
 | [Flux web page](https://fluxoperator.dev/web-ui/) | Shows what Flux installed and what failed. Read-only | 0.65.0 |
+| [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Password manager at https://vault.ahmed1.live. Works with the Bitwarden apps | 1.38.0 |
 | whoami | A tiny test page, to prove that it all works | v1.12.0 |
 
 ## Why it is built this way
@@ -176,7 +177,7 @@ For another app, give its Ingress the `host` name and then add its route. If the
 
 **Never put a readable password in this repository.** It is public. Encrypt it with [SOPS](https://getsops.io/) first, as `infrastructure/monitoring/grafana-login.yaml` does.
 
-There are two keys. The public one, in `.sops.yaml`, can only lock, so anyone may see it. The private one unlocks. It exists on your Mac in `~/.config/sops/age/homelab.agekey` and in the cluster. **Keep a copy of that file in your password manager.** If you lose it, you have to make new passwords.
+There are two keys. The public one, in `.sops.yaml`, can only lock, so anyone may see it. The private one unlocks. It exists on your Mac in `~/.config/sops/age/homelab.agekey` and in the cluster. **Keep a copy of that file somewhere outside this cluster, so not only in Vaultwarden.** You need the key to rebuild the cluster, and Vaultwarden is gone until the cluster is back. If you lose it, you have to make new passwords.
 
 Tell SOPS where the key is. Add this line to `~/.zshrc` to make it permanent:
 
@@ -199,6 +200,46 @@ sops decrypt --extract '["stringData"]["admin-password"]' infrastructure/monitor
 To add a password for another app, write a normal Kubernetes Secret and run `sops encrypt --in-place <file>` before you commit it. Files in `infrastructure/monitoring` and `infrastructure/dashboards` are unlocked already. For another folder, copy the `decryption` part of `monitoring` in `clusters/homelab/infrastructure.yaml` to the entry that installs it.
 
 Grafana reads its password only on the first start. After that, change it in Grafana itself.
+
+## Vaultwarden, the password manager
+
+It is a small server that speaks the same language as [Bitwarden](https://bitwarden.com/), so you use the normal Bitwarden apps and browser extensions with it. Your passwords are encrypted on your device before they are sent, with a key made from your master password. The server never sees that password, so nobody can recover it for you.
+
+**Open it at https://vault.ahmed1.live, also at home.** It refuses to work over plain `http://`. The tunnel adds the HTTPS.
+
+**Nobody can sign up.** The page is on the internet, so `SIGNUPS_ALLOWED` is `false`. To let one person make an account, invite their address from your Mac:
+
+```bash
+export KUBECONFIG=~/.kube/homelab.yaml
+./apps/vaultwarden/invite.sh you@example.com
+```
+
+Then they open https://vault.ahmed1.live/#/signup and use exactly that address. No email is sent. Until they sign up, anyone who guesses the address could take the invitation, so do it right away.
+
+**Turn on two-step login** in Settings, Security, Two-step login, with an authenticator app. Print the recovery code. Don't put Cloudflare Access in front of this page, because it can block the Bitwarden phone apps.
+
+**In the apps:** on the login screen, set the server to self-hosted and enter `https://vault.ahmed1.live`.
+
+**Backups:** at 07:30 UTC a job makes a clean copy of the database in the same volume. At 08:00 UTC Longhorn backs up that volume to the NAS. To go back to one of the copies, list them, then put one in place. The database it replaces is kept in a `replaced-...` folder:
+
+```bash
+kubectl -n vaultwarden exec deploy/vaultwarden -- sh -c 'ls -l /data/db_*'
+kubectl -n vaultwarden exec deploy/vaultwarden -- sh -ec '
+  copy=db_20270101_073000.sqlite3 # one from the list
+  cd /data
+  old=replaced-$(date +%Y%m%d-%H%M%S)
+  cp $copy new.sqlite3
+  mkdir $old
+  mv db.sqlite3* $old/
+  mv new.sqlite3 db.sqlite3
+  kill 1'
+```
+
+The last line restarts Vaultwarden. Everything saved after that copy is missing.
+
+**Keep these on paper or in another safe place:** the master password, the two-step recovery code, and the key from "Passwords" above.
+
+**Updates:** new versions often fix security problems, so install them soon. Change the version in both `vaultwarden.yaml` and `database-copy.yaml`.
 
 ## Good to know
 

@@ -1,0 +1,15 @@
+# Everything Vaultwarden knows is in this volume. Longhorn keeps two copies and backs it up
+# to the NAS every day.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vaultwarden-data
+  namespace: vaultwarden
+  annotations:
+    # Removing this app from git must not delete the passwords.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
