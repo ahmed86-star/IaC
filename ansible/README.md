@@ -4,19 +4,21 @@ This turns the six VMs from [../terraform/](../terraform/) into one Kubernetes c
 
 Terraform creates machines. Ansible logs in to them over SSH and sets them up. It checks what is already done first, so you can run it again at any time and it only changes what is different.
 
+Words in capitals, such as `CLUSTER_IP`, are placeholders. Replace them with your own values.
+
 ## What you get
 
-| VM | Address | Job |
-|---|---|---|
-| k3s-cp-1, k3s-cp-2, k3s-cp-3 | 192.168.0.21 to .23 | Control plane: the cluster's brain |
-| k3s-worker-1, k3s-worker-2, k3s-worker-3 | 192.168.0.24 to .26 | Workers: run your apps |
-| (shared) | 192.168.0.20 | The address you and the workers use to reach the control plane |
+| Part | Job |
+|---|---|
+| k3s-cp-1, k3s-cp-2, k3s-cp-3 | Control plane: the cluster's brain |
+| k3s-worker-1, k3s-worker-2, k3s-worker-3 | Workers: run your apps |
+| One shared address | How you and the workers reach the control plane |
 
 ## Why it is built this way
 
 **Why three control planes?** The cluster remembers everything (which apps exist, where they run, their secrets) in a database called etcd. Each control plane has a full copy, and a change only counts once more than half of them agree. With three, two can still agree if one dies. With two, losing either one stops the cluster, so two is worse than one.
 
-**Why a shared address?** If the workers and your Mac used 192.168.0.21, losing that one VM would cut them off even though two control planes were fine. [kube-vip](https://kube-vip.io/) runs on all three, and one of them holds 192.168.0.20. If that one stops, another takes the address over in about 20 seconds. Your apps keep running in the meantime.
+**Why a shared address?** If the workers and your Mac used the address of `k3s-cp-1`, losing that one VM would cut them off even though two control planes were fine. [kube-vip](https://kube-vip.io/) runs on all three, and one of them holds the shared address. If that one stops, another takes the address over in about 20 seconds. Your apps keep running in the meantime.
 
 **Why keep apps off the control plane?** etcd needs quick answers from its disk and CPU, and these VMs only have 4 GB of memory. A "taint" tells Kubernetes not to put apps there. A few cluster services, such as DNS, are allowed anyway.
 
@@ -35,6 +37,7 @@ On your Mac:
 ```bash
 brew install ansible kubectl
 cd ~/IaC/ansible
+cp hosts.example.yml hosts.yml   # only the first time, then fill in your addresses
 ansible k3s -m ping     # all six should answer "pong"
 ```
 
@@ -61,7 +64,7 @@ kubectl get pods -A
 This is the best way to understand the design. Stop one control plane and watch the rest carry on:
 
 ```bash
-ssh ubuntu@192.168.0.21 sudo poweroff
+ssh ubuntu@CONTROL_PLANE_1_IP sudo poweroff
 kubectl get nodes     # may fail for about 20 seconds, then k3s-cp-1 becomes NotReady
 ```
 
