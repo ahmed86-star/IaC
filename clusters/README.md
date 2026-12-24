@@ -13,6 +13,7 @@
 | [Traefik](https://doc.traefik.io/traefik/) | Web entrance at 192.168.0.40: sends each request to the right app | v3.8.2 (chart 43.3.1) |
 | [Longhorn](https://longhorn.io/) | Storage: keeps two copies of app data on different workers | 1.13.1 |
 | [Prometheus and Grafana](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | Monitoring: collects measurements and draws them as graphs | chart 96.9.5 |
+| [Flux web page](https://fluxoperator.dev/web-ui/) | Shows what Flux installed and what failed. Read-only | 0.65.0 |
 | whoami | A tiny test page, to prove that it all works | v1.12.0 |
 
 ## Why it is built this way
@@ -125,7 +126,11 @@ kubectl -n longhorn-system get backuptargets        # AVAILABLE should be true
 
 It watches the six VMs, not the Proxmox machines under them. Measurements are kept for 15 days, or less if they reach 8 GB.
 
-**The Longhorn page.** It has no login, so it is not on the network. This opens it only for your Mac, at http://localhost:8080, until you press Ctrl+C:
+**The Longhorn and Flux pages.** Open https://longhorn.ahmed1.live and https://flux.ahmed1.live. [Open an app from outside home](#open-an-app-from-outside-home) shows how to set up those names. Both ask for the same login, `admin`, and [Passwords](#passwords) shows how to look up the password.
+
+The Flux page can't change anything. The Longhorn page can delete volumes, so be careful there.
+
+If the tunnel is down, this opens the Longhorn page only for your Mac, at http://localhost:8080, until you press Ctrl+C:
 
 ```bash
 kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80
@@ -159,14 +164,13 @@ spec:
 
 A [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) runs next to the cluster, on the Proxmox machine pve1. It connects out to Cloudflare, so the router needs no open ports. A route in the Cloudflare dashboard maps a name to an address at home. The routes are not in this repository.
 
-For Grafana at https://grafana.ahmed1.live, do these in order:
+To add a route: in the Cloudflare dashboard under Networking, Tunnels, your tunnel, Routes, add a published application with the name and the service URL `http://192.168.0.40`.
 
-1. **Lock first.** In Zero Trust, under Access controls, Applications, create a self-hosted application for the name, with a policy that allows only your email address.
-2. **Then the route.** Under Networking, Tunnels, your tunnel, Routes, add a published application for the same name with the service URL `http://192.168.0.40`.
+**A route puts the page on the public internet, so the page must ask for a password first.** Grafana has its own login. Longhorn and Flux have none, so Traefik asks for one in front of them. Check in a private window that you are asked.
 
-A route without the lock is open to everyone on the internet. For Grafana that shows strangers a login page. For an app without a login, such as Longhorn, it would hand them full control, so never add a route for one without the lock.
+For a second lock, [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) can ask who you are before anyone sees the page at all. It is not set up now.
 
-For another app, give its Ingress the `host` name and repeat both steps. The service URL stays the same, because Traefik picks the app by name.
+For another app, give its Ingress the `host` name and then add its route. If the app has no login, first copy the `router.middlewares` line from `infrastructure/dashboards/longhorn.yaml`. The service URL stays the same, because Traefik picks the app by name.
 
 ## Passwords
 
@@ -180,13 +184,19 @@ Tell SOPS where the key is. Add this line to `~/.zshrc` to make it permanent:
 export SOPS_AGE_KEY_FILE=~/.config/sops/age/homelab.agekey
 ```
 
+Look up the password for the Longhorn and Flux pages:
+
+```bash
+sops decrypt --extract '["stringData"]["password"]' infrastructure/dashboards/login.yaml
+```
+
 Look up the Grafana password:
 
 ```bash
 sops decrypt --extract '["stringData"]["admin-password"]' infrastructure/monitoring/grafana-login.yaml
 ```
 
-To add a password for another app, write a normal Kubernetes Secret and run `sops encrypt --in-place <file>` before you commit it. Files in `infrastructure/monitoring` are unlocked already. For another folder, copy the `decryption` part of `monitoring` in `clusters/homelab/infrastructure.yaml` to the entry that installs it.
+To add a password for another app, write a normal Kubernetes Secret and run `sops encrypt --in-place <file>` before you commit it. Files in `infrastructure/monitoring` and `infrastructure/dashboards` are unlocked already. For another folder, copy the `decryption` part of `monitoring` in `clusters/homelab/infrastructure.yaml` to the entry that installs it.
 
 Grafana reads its password only on the first start. After that, change it in Grafana itself.
 
