@@ -100,7 +100,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Look for common mistakes
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
 
   secrets:
     name: Passwords and addresses

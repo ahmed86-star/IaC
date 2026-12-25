@@ -83,13 +83,11 @@ for entry in $entries; do
 
   if [ "$(yq '.spec.postBuild.substituteFrom | length' "$tmp/entry.yaml")" -gt 0 ]; then
     # Strict: a ${NAME} that is not in the settings is an error instead of an empty text.
-    # shellcheck disable=SC1091 # The file is written above.
     if ! (. "$tmp/values" && flux envsubst --strict <"$tmp/raw.yaml" >"$tmp/filled.yaml"); then
       fail "a \${NAME} is not in $settings"
       continue
     fi
   else
-    # shellcheck disable=SC2016 # Looks for the literal text ${NAME}.
     if grep -nE '\$\{[A-Z_]+\}' "$tmp/raw.yaml"; then
       fail "it uses \${NAME}, but its entry in clusters/homelab has no substituteFrom"
     fi
