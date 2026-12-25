@@ -1,0 +1,31 @@
+# Gives the Mac that runs the AI models a name inside the cluster: http://ai-mac:11434
+#
+# A Service normally finds its pods with a selector. The Mac is not a pod, so this one has no
+# selector, and the EndpointSlice below says where to go instead.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-mac
+  namespace: open-webui
+spec:
+  ports:
+    - name: ollama
+      port: 11434
+      targetPort: 11434
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ai-mac
+  namespace: open-webui
+  labels:
+    # This is what connects it to the Service above.
+    kubernetes.io/service-name: ai-mac
+    endpointslice.kubernetes.io/managed-by: flux
+addressType: IPv4
+ports:
+  - name: ollama
+    port: 11434
+endpoints:
+  - addresses:
+      - ${AI_MAC_IP}

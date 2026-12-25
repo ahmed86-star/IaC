@@ -17,6 +17,7 @@ Words in capitals, such as `APPS_IP`, and the domain `example.com` are placehold
 | [Prometheus and Grafana](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | Monitoring: collects measurements and draws them as graphs | chart 96.9.5 |
 | [Flux web page](https://fluxoperator.dev/web-ui/) | Shows what Flux installed and what failed. Read-only | 0.65.0 |
 | [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Password manager. Works with the Bitwarden apps | 1.38.0 |
+| [Open WebUI](https://docs.openwebui.com/) | Private AI chat page. The AI runs on a Mac | v0.14.3 |
 | whoami | A tiny test page, to prove that it all works | v1.12.0 |
 
 ## Why it is built this way
@@ -197,7 +198,7 @@ For another app, give its Ingress the `host` name and then add its route. If the
 
 ## Addresses
 
-The domain and the addresses of the home network are encrypted too, in `infrastructure/settings/home-network.yaml`. To see or change them, with the key from [Passwords](#passwords):
+The domain and the addresses of the home network are encrypted too, in `infrastructure/settings/home-network.yaml`. The two for the AI chat are in `local-ai.yaml` next to it. To see or change them, with the key from [Passwords](#passwords):
 
 ```bash
 sops edit infrastructure/settings/home-network.yaml
@@ -272,6 +273,47 @@ The last line restarts Vaultwarden. Everything saved after that copy is missing.
 **Keep these on paper or in another safe place:** the master password, the two-step recovery code, and the key from "Passwords" above.
 
 **Updates:** new versions often fix security problems, so install them soon. Change the version in both `vaultwarden.yaml` and `database-copy.yaml`.
+
+## Open WebUI, the private AI chat
+
+Two parts work together. **Ollama** runs the AI models on a Mac, because a Mac's graphics chip can use all of its memory and the workers have no graphics card for this. **Open WebUI** is the chat page, and runs in the cluster like any other app. Nothing you type leaves your home.
+
+**It only works at home.** The page has an address of its own, `CHAT_IP`, and doesn't go through Traefik. The Cloudflare tunnel ends at Traefik, so it can't reach this page.
+
+### 1. Set up the Mac
+
+Do this on the Mac that will run the models:
+
+1. Install [Ollama](https://ollama.com/download) and open it.
+2. In Ollama's settings, allow access from the network and set the context length to 32k. Ollama has no password, so every device on your home network can then use it. Never forward its port in your router.
+3. In System Settings, Energy, turn on *Prevent automatic sleeping when the display is off*.
+4. Reserve an address for the Mac in your router.
+5. Download the chat model (about 14 GB) and the small one that searches in your documents:
+
+```bash
+ollama pull gpt-oss:20b
+ollama pull nomic-embed-text
+```
+
+### 2. Tell the cluster where the Mac is
+
+Change `AI_MAC_IP` to the Mac's address, then open a pull request and merge it. [Passwords](#passwords) shows how to set up the key this needs:
+
+```bash
+sops edit infrastructure/settings/local-ai.yaml
+```
+
+### 3. Make your account
+
+Open `http://CHAT_IP` and sign up **right after the first install**. The first account becomes the administrator, and after that nobody else can sign up. The email address is only a login name.
+
+**No models in the list?** The page can't reach the Mac. Check that the Mac is awake, then ask it from inside the cluster:
+
+```bash
+kubectl -n open-webui exec deploy/open-webui -- curl -s -m 5 http://ai-mac:11434/api/tags
+```
+
+**Settings:** most of the settings in `open-webui.yaml` only count on the first start. After that, change them on the page itself, under Admin Panel, Settings.
 
 ## Good to know
 
