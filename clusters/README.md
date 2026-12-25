@@ -145,7 +145,7 @@ kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80
 1. Copy `apps/whoami/` to `apps/<name>/`. Change the names, the image and the port.
 2. In the Ingress, use either a different `path`, or a `host` name that your DNS points at `APPS_IP`.
 3. Add `- <name>` to `apps/kustomization.yaml`.
-4. Merge to `main`. Flux notices within a minute or so. To hurry it: `flux reconcile kustomization apps --with-source`.
+4. Open a pull request, wait until [the checks](#checks-before-a-merge) are green, and merge it to `main`. Flux notices within a minute or so. To hurry it: `flux reconcile kustomization apps --with-source`.
 
 To keep data, ask for storage with a PersistentVolumeClaim and mount it in the app. Longhorn creates the volume:
 
@@ -163,6 +163,25 @@ spec:
 ```
 
 **Removing an app from git deletes it and its data from the cluster.** To protect a claim, add the annotation `kustomize.toolkit.fluxcd.io/prune: disabled` to it. Put the same annotation on the app's namespace, because deleting a namespace deletes everything in it.
+
+## Checks before a merge
+
+A merge reaches the cluster within a minute or so, so every pull request is checked first. This is the CI in CI/CD, and Flux is the CD:
+
+| Check | What it catches |
+|---|---|
+| Kubernetes files | Misspelled settings, missing files, a `${NAME}` that doesn't exist, a Helm chart version that doesn't exist |
+| Terraform | Mistakes in the code. It can't show what would change, so still run `terraform plan` |
+| Ansible | Mistakes in the playbook |
+| Shell scripts | Common mistakes in `.sh` files |
+| Passwords and addresses | Readable passwords and keys, and addresses of the home network |
+| **Ready to merge** | Green only when all of the above are green |
+
+They run on GitHub's computers from [`.github/workflows/checks.yaml`](../.github/workflows/checks.yaml), without any password or way into the homelab. Because of that they can't tell whether an app really works once it is installed. After a merge, `flux get kustomizations` shows that.
+
+**When one is red:** open it on the pull request, then look for the first `FAILED`. Fix the file and push again, and the checks start over.
+
+**The password check is a safety net, not a lock.** The repository is public, so anything you push can be read right away, also on a branch. If the check finds a password, change that password too. It doesn't know your domain or your public address, so look out for those yourself.
 
 ## Open an app from outside home
 
