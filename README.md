@@ -28,6 +28,7 @@ I use it to learn Kubernetes by running real things on it. The guides in each fo
 
 - **Built to survive a failure.** Three control planes run on three different machines, so the cluster keeps working when one stops.
 - **Git is in charge.** When I merge a change, Flux applies it to the cluster within a minute or so.
+- **Mistakes are caught early.** GitHub [checks every change](clusters/README.md#checks-before-a-merge) before I merge it.
 - **Data has copies.** Longhorn keeps every volume on two machines and backs it up to a NAS every day.
 
 ## 🧰 What I run
