@@ -19,6 +19,8 @@ spec:
     substituteFrom:
       - kind: Secret
         name: home-network
+      - kind: Secret
+        name: local-ai
   sourceRef:
     kind: GitRepository
     name: flux-system

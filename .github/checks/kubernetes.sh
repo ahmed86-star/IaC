@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-settings=infrastructure/settings/home-network.yaml
+settings=infrastructure/settings
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/built" "$tmp/schemas"
@@ -23,11 +23,13 @@ fail() {
 kubernetes=$(yq '.k3s_version | sub("^v([0-9]+\.[0-9]+).*", "${1}")' ansible/group_vars/all.yml).0
 
 # Made-up values for the names in the encrypted settings. The names themselves are readable.
-for name in $(yq '.stringData | keys | .[]' "$settings"); do
+for name in $(yq -N 'select(.kind == "Secret") | .stringData | keys | .[]' "$settings"/*.yaml); do
   case $name in
     DOMAIN) value=example.com ;;
     APPS_IP) value=192.0.2.40 ;;
     APPS_IP_RANGE) value=192.0.2.40-192.0.2.49 ;;
+    CHAT_IP) value=192.0.2.41 ;;
+    AI_MAC_IP) value=192.0.2.60 ;;
     NAS_BACKUPS) value=nfs://192.0.2.50:/backups ;;
     *) value=example ;;
   esac
