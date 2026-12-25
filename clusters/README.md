@@ -14,7 +14,7 @@ Words in capitals, such as `APPS_IP`, and the domain `example.com` are placehold
 | [MetalLB](https://metallb.io/) | Load balancer: gives services an address on the home network | 0.16.2 |
 | [Traefik](https://doc.traefik.io/traefik/) | Web entrance: sends each request to the right app | v3.8.2 (chart 43.3.1) |
 | [Longhorn](https://longhorn.io/) | Storage: keeps two copies of app data on different workers | 1.13.1 |
-| [Prometheus and Grafana](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | Monitoring: collects measurements and draws them as graphs | chart 96.9.5 |
+| [Prometheus and Grafana](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | Monitoring: collects measurements, draws them as graphs and emails you when something breaks | chart 96.9.5 |
 | [Flux web page](https://fluxoperator.dev/web-ui/) | Shows what Flux installed and what failed. Read-only | 0.65.0 |
 | [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Password manager. Works with the Bitwarden apps | 1.38.0 |
 | whoami | A tiny test page, to prove that it all works | v1.12.0 |
@@ -232,6 +232,30 @@ sops decrypt --extract '["stringData"]["admin-password"]' infrastructure/monitor
 To add a password for another app, write a normal Kubernetes Secret and run `sops encrypt --in-place <file>` before you commit it. Files in `infrastructure/monitoring` and `infrastructure/dashboards` are unlocked already. For another folder, copy the `decryption` part of `monitoring` in `clusters/homelab/infrastructure.yaml` to the entry that installs it. Also copy the `patches` part of `infrastructure/monitoring/kustomization.yaml`, so that Flux leaves the password as it is.
 
 Grafana reads its password only on the first start. After that, change it in Grafana itself.
+
+## Alert emails
+
+Prometheus checks its measurements against a list of rules that came with it, such as "a machine stopped answering" or "a disk is almost full". When a rule stays broken for a while, it tells Alertmanager, and Alertmanager sends the email. You get one email when a problem starts, a reminder once a day while it lasts, and one when it is fixed.
+
+The emails go from a Gmail account to itself. Gmail wants an *app password* for this: a separate password for one program, which you can cancel without changing your own.
+
+1. Turn on [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification) for that Google account. App passwords need it.
+2. Make one at https://myaccount.google.com/apppasswords and call it `homelab`.
+3. Give it to the script, which sends a test email and then saves it encrypted in `infrastructure/monitoring/alert-email.yaml`:
+
+   ```bash
+   cd ~/IaC
+   ./infrastructure/monitoring/set-alert-email.sh
+   ```
+
+4. Commit that file and merge it to `main`.
+
+Do the same to change the address. **Changing your Google password cancels every app password**, so make a new one after that, or the emails stop.
+
+- **It takes a while on purpose.** A dead machine is reported after 10 to 15 minutes, so a normal restart doesn't send an email.
+- **To see what is wrong now,** open Alerting in Grafana. It also shows small things that don't send an email.
+- **To silence an alert,** for example while you repair something, add a silence in Grafana under Alerting. Pick Alertmanager, not Grafana, at the top.
+- **It can't report its own end.** If the whole cluster, the power or the home internet is down, nothing can send an email. Only something outside your home can notice that.
 
 ## Vaultwarden, the password manager
 
