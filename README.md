@@ -55,6 +55,7 @@ I use it to learn Kubernetes by running real things on it. The guides in each fo
 | <img src=".github/assets/logos/prometheus.svg" alt="" width="28" align="absmiddle">&nbsp; [Prometheus](https://prometheus.io) | Collects measurements from every VM and app |
 | <img src=".github/assets/logos/grafana.svg" alt="" width="28" align="absmiddle">&nbsp; [Grafana](https://grafana.com) | Draws them as dashboards |
 | <img src=".github/assets/logos/vaultwarden.svg" alt="" width="28" align="absmiddle">&nbsp; [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | My own password manager, used with the Bitwarden apps |
+| <img src=".github/assets/logos/open-webui.svg" alt="" width="28" align="absmiddle">&nbsp; [Open WebUI](https://github.com/open-webui/open-webui) | My own private AI chat. The AI runs on a Mac at home |
 
 ## 🔧 How it works
 

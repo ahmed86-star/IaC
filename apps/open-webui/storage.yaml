@@ -1,0 +1,14 @@
+# Accounts, chats and uploaded files. The AI models are not here, they are on the Mac.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: open-webui-data
+  namespace: open-webui
+  annotations:
+    # Removing this app from git must not delete the chats.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi

@@ -1,0 +1,119 @@
+# A private chat page, like ChatGPT. The AI itself runs in Ollama on a Mac, see mac.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open-webui
+  namespace: open-webui
+spec:
+  # Only one copy may use the database, so an update stops the old one first.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: open-webui
+  template:
+    metadata:
+      labels:
+        app: open-webui
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: open-webui
+          # Not the smaller "slim" version: that one can't search in documents without a
+          # separate PostgreSQL database.
+          image: ghcr.io/open-webui/open-webui:v0.14.3 # https://github.com/open-webui/open-webui/releases
+          env:
+            # Most of these only count on the first start. After that Open WebUI keeps its
+            # settings in its database, and you change them on its admin page.
+            - name: OLLAMA_BASE_URL
+              value: http://ai-mac:11434
+            # The small model that searches in your documents. It runs on the Mac too.
+            - name: RAG_EMBEDDING_ENGINE
+              value: ollama
+            - name: RAG_EMBEDDING_MODEL
+              value: nomic-embed-text
+            # Keep everything at home: no OpenAI, no update checks, no downloads, no sharing.
+            - name: ENABLE_OPENAI_API
+              value: "false"
+            - name: OFFLINE_MODE
+              value: "true"
+            - name: ENABLE_COMMUNITY_SHARING
+              value: "false"
+            # The address you open. Other websites may not read your chats.
+            - name: CORS_ALLOW_ORIGIN
+              value: http://${CHAT_IP}
+            # Made on the first start. In the volume, so a restart doesn't sign you out.
+            - name: WEBUI_SECRET_KEY_FILE
+              value: /app/backend/data/.webui_secret_key
+            # The rest of the disk is read-only, so temporary files go to /tmp.
+            - name: STATIC_DIR
+              value: /tmp/static
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /app/backend/data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: open-webui-data
+        - name: tmp
+          emptyDir: {}
+---
+# It has an address of its own instead of an Ingress. The Cloudflare tunnel ends at Traefik,
+# so what doesn't go through Traefik can't be opened from the internet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: open-webui
+  namespace: open-webui
+  annotations:
+    metallb.io/loadBalancerIPs: ${CHAT_IP}
+spec:
+  type: LoadBalancer
+  selector:
+    app: open-webui
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

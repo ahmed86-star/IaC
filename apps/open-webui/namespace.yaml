@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: open-webui
+  annotations:
+    # Removing this app from git must not delete the chats.
+    kustomize.toolkit.fluxcd.io/prune: disabled
